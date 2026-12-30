@@ -2,6 +2,7 @@
   <section class="map"><app-map-view /></section>
   <section class="explorer"><app-explorer /></section>
   <section class="planner"><app-planner /></section>
+  <section class="stay"><app-stay-view /></section>
 
   @if (store.toast(); as t) {
     <div class="toast" [class.error]="t.tone === 'error'" role="status">

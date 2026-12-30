@@ -1,4 +1,4 @@
-import { ELE_RAMP, colorSegments, looksLikeGpx, parseGpx, rampColor } from './gpx';
+import { ELE_RAMP, colorSegments, distanceToRoute, haversineM, looksLikeGpx, parseGpx, pointAtDistance, rampColor } from './gpx';
 
 function gpx(points: [number, number, number | null][], kind: 'trk' | 'rte' = 'trk'): string {
   const pt = (p: [number, number, number | null]) =>
@@ -64,5 +64,32 @@ describe('colorSegments', () => {
   it('nutzt Rampenenden exakt', () => {
     expect(rampColor(ELE_RAMP, 0)).toBe(ELE_RAMP[0][1]);
     expect(rampColor(ELE_RAMP, 1)).toBe(ELE_RAMP[ELE_RAMP.length - 1][1]);
+  });
+});
+
+describe('Geometrie entlang der Route', () => {
+  // 11 Punkte, je 0,001° Breite (ca. 111 m) auseinander, entlang des Meridians 13°E
+  const r = parseGpx(gpx(climb));
+
+  it('findet den Punkt bei x km auf der Route', () => {
+    const mid = pointAtDistance(r.points, r.distance / 2);
+    expect(mid.lon).toBeCloseTo(13, 6);
+    expect(mid.lat).toBeCloseTo(52.005, 4);
+    expect(pointAtDistance(r.points, -5).lat).toBe(52);
+    expect(pointAtDistance(r.points, r.distance + 1000).lat).toBeCloseTo(52.01, 6);
+  });
+
+  it('liegt der gefundene Punkt tatsächlich x Meter vom Start', () => {
+    const p = pointAtDistance(r.points, 500);
+    expect(haversineM(52, 13, p.lat, p.lon)).toBeGreaterThan(495);
+    expect(haversineM(52, 13, p.lat, p.lon)).toBeLessThan(505);
+  });
+
+  it('misst den Abstand zur Routenlinie, nicht zum nächsten Punkt', () => {
+    // 0,001° Länge bei 52° N sind ca. 68,5 m; Punkt liegt mitten zwischen zwei Routenpunkten
+    const d = distanceToRoute(r.points, 52.0055, 13.001);
+    expect(d).toBeGreaterThan(65);
+    expect(d).toBeLessThan(72);
+    expect(distanceToRoute(r.points, 52.003, 13)).toBeLessThan(0.5);
   });
 });

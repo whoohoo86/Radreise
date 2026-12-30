@@ -182,3 +182,47 @@ export function colorSegments(route: ParsedRoute, mode: ColorMode, maxSegments =
   }
   return segs;
 }
+
+// ---- Geometrie entlang der Route ------------------------------------------
+
+export function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  return haversine({ lat: lat1, lon: lon1, ele: null, dist: 0 }, { lat: lat2, lon: lon2 });
+}
+
+/** Punkt auf der Route in `d` Metern Entfernung vom Start (linear interpoliert). */
+export function pointAtDistance(points: TrackPoint[], d: number): { lat: number; lon: number } {
+  if (d <= 0) return { lat: points[0].lat, lon: points[0].lon };
+  const last = points[points.length - 1];
+  if (d >= last.dist) return { lat: last.lat, lon: last.lon };
+  let lo = 0;
+  let hi = points.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (points[mid].dist <= d) lo = mid;
+    else hi = mid;
+  }
+  const a = points[lo];
+  const b = points[hi];
+  const f = b.dist === a.dist ? 0 : (d - a.dist) / (b.dist - a.dist);
+  return { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f };
+}
+
+/** Kürzester Abstand (m) eines Punkts zur Routenlinie (Segmente, lokale ebene Näherung). */
+export function distanceToRoute(points: TrackPoint[], lat: number, lon: number): number {
+  const mPerDeg = 111320;
+  const k = Math.cos((lat * Math.PI) / 180);
+  let best = Infinity;
+  for (let i = 1; i < points.length; i++) {
+    const ax = (points[i - 1].lon - lon) * k * mPerDeg;
+    const ay = (points[i - 1].lat - lat) * mPerDeg;
+    const bx = (points[i].lon - lon) * k * mPerDeg;
+    const by = (points[i].lat - lat) * mPerDeg;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
+    const d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (d < best) best = d;
+  }
+  return best;
+}

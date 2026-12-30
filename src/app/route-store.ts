@@ -26,7 +26,7 @@ export interface LoadedRoute {
   route: ParsedRoute;
 }
 
-export type Tab = 'karte' | 'routen' | 'planer';
+export type Tab = 'karte' | 'routen' | 'planer' | 'unterkunft';
 
 export interface Toast {
   text: string;

@@ -25,6 +25,8 @@ Beim ersten Mal nach `npm run android` in Android Studio das Gerät wählen und 
 | `src/app/route-store.ts` | Ordner und Dateien (Capacitor Filesystem), Anzeigezustand, Hauptroute |
 | `src/app/map-view.ts` | Leaflet-Karte, Kartenstile, Routen-Zeichnung, Legende |
 | `src/app/explorer.ts` | Routen-Explorer: Ordner, Auswahl, Hauptroute, Import, Löschen |
+| `src/app/stay-view.ts` | Reiter Unterkunft: Suchpunkt per Regler auf der Route, Umkreissuche, Karte und sortierbare Liste |
+| `src/app/lodging.ts` | Overpass-Abfrage (OpenStreetMap) und Auswertung der Unterkünfte |
 | `src/app/planner.ts` | Platzhalter für die native bikerouter-WebView, nimmt Exporte entgegen |
 | `src/app/bikerouter.ts` | TypeScript-Schnittstelle zum nativen Plugin |
 | `android/.../BikerouterPlugin.java` | Native WebView über dem Planer-Bereich, fängt Downloads ab |
@@ -44,6 +46,14 @@ als Hauptroute.
 Routen liegen unter `Directory.Data/routen/` (App-interner Speicher). Sie sind für
 andere Apps und den Dateimanager nicht sichtbar und werden mit der App gelöscht.
 Ein Export/Backup ist noch nicht eingebaut.
+
+## Unterkunftssuche
+
+Datenquelle ist OpenStreetMap über die Overpass-API (`overpass-api.de`, Ausweichserver
+`overpass.kumi.systems`). Gesucht wird `tourism=hotel|guest_house|hostel|motel|apartment|chalet`
+im Umkreis (1 bis 50 km) um den Punkt auf der Route. Preise gibt es dort nur selten (Tag `charge`);
+Adressen und Kontaktdaten fehlen oft. Für verlässliche Preise wäre ein kommerzieller Anbieter mit
+API-Schlüssel nötig.
 
 ## Bekannte Lücken
 
