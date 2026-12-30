@@ -18,9 +18,14 @@ export interface Lodging {
   typeLabel: string;
   lat: number;
   lon: number;
-  /** Preisangabe aus OSM (Tag "charge"), meist nicht vorhanden */
+  /** Anzeigetext zum Preis, z. B. "89 € pro Nacht" (bei OSM: Tag "charge", meist nicht vorhanden) */
   price: string | null;
+  /** Preis pro Nacht in Euro, nur wenn sicher bekannt; Grundlage der Preissortierung */
   priceValue: number | null;
+  /** Bewertung (0 bis 10 oder 0 bis 5, je nach Quelle), nur zur Anzeige */
+  rating: number | null;
+  /** Namen der Datenquellen, aus denen der Eintrag zusammengeführt wurde */
+  sources: string[];
   address: string | null;
   website: string | null;
   phone: string | null;
@@ -103,6 +108,8 @@ export function parseOverpass(json: OverpassResponse): Lodging[] {
       lon,
       price,
       priceValue: num ? parseFloat(num[1].replace(',', '.')) : null,
+      rating: null,
+      sources: ['OpenStreetMap'],
       address,
       website: safeUrl(t['website'] ?? t['contact:website']),
       phone: safePhone(t['phone'] ?? t['contact:phone']),

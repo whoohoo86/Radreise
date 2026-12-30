@@ -49,11 +49,19 @@ Ein Export/Backup ist noch nicht eingebaut.
 
 ## Unterkunftssuche
 
-Datenquelle ist OpenStreetMap über die Overpass-API (`overpass-api.de`, Ausweichserver
-`overpass.kumi.systems`). Gesucht wird `tourism=hotel|guest_house|hostel|motel|apartment|chalet`
-im Umkreis (1 bis 50 km) um den Punkt auf der Route. Preise gibt es dort nur selten (Tag `charge`);
-Adressen und Kontaktdaten fehlen oft. Für verlässliche Preise wäre ein kommerzieller Anbieter mit
-API-Schlüssel nötig.
+`providers.ts` fragt mehrere Quellen parallel ab und führt die Treffer zusammen (gleicher normalisierter Name
+in unter 400 m, oder ein Name enthält den anderen in unter 200 m). Pro Quelle zeigt die App Trefferzahl oder Fehler.
+
+| Quelle | Schlüssel | Suche | Status |
+|---|---|---|---|
+| OpenStreetMap (Overpass) | nein | Umkreis um den Suchpunkt | Anfrage nach Doku, ohne Preise |
+| SearchAPI.io, Google Hotels | ja | `bounding_box` um den Suchpunkt | Parameter und Antwortfelder laut Doku |
+| SerpApi, Google Hotels | ja | Text `Hotels in <Ort>` (Ort per Nominatim) | Parameter laut Doku, Antwortfelder wie SearchAPI.io angenommen |
+| Xotelo | RapidAPI-Schlüssel | Ort -> Ortsschlüssel (RapidAPI) -> `/list` -> `/rates` | RapidAPI-Host aus dem Namensschema abgeleitet, ungeprüft |
+| StayAPI | ja | Ort -> `destinations/lookup` -> `booking/search` | Antwortfelder für Name und Koordinaten ungeprüft |
+| HotelAPI | - | - | nicht eingebunden, Produkt unklar |
+
+Die Schlüssel werden im Reiter Unterkunft eingetragen und nur lokal gespeichert.
 
 ## Bekannte Lücken
 

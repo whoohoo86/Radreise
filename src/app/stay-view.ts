@@ -3,7 +3,9 @@ import {
 } from '@angular/core';
 import * as L from 'leaflet';
 import { distanceToRoute, haversineM, pointAtDistance } from './gpx';
-import { GROUPS, GroupId, Lodging, searchLodging } from './lodging';
+import { GROUPS, GroupId, Lodging } from './lodging';
+import { Keys, ProviderOutcome, mergeLodgings, reversePlace, runAll } from './providers';
+import { Settings, addDays, tomorrow } from './settings';
 import { RouteStore } from './route-store';
 import { BASES } from './tiles';
 
@@ -43,6 +45,30 @@ const COMPARE: Record<SortKey, (a: Result, b: Result) => number> = {
             <span>Umkreis <b>{{ radius() }} km</b></span>
             <input type="range" min="1" max="50" step="1" [value]="radius()" (input)="onRadius($event)" />
           </label>
+          <div class="params">
+            <label>Anreise
+              <input type="date" [value]="settings.checkIn()" [min]="minDate" (change)="onDate($event)" />
+            </label>
+            <label>Nächte
+              <select (change)="onNights($event)" [value]="settings.nights()">
+                @for (n of nightOptions; track n) { <option [value]="n" [selected]="n === settings.nights()">{{ n }}</option> }
+              </select>
+            </label>
+            <label>Gäste
+              <select (change)="onAdults($event)" [value]="settings.adults()">
+                @for (n of adultOptions; track n) { <option [value]="n" [selected]="n === settings.adults()">{{ n }}</option> }
+              </select>
+            </label>
+          </div>
+          <details class="keys">
+            <summary>API-Schlüssel ({{ keyCount() }} von 4 hinterlegt)</summary>
+            @for (k of keyFields; track k.id) {
+              <label>{{ k.label }}
+                <input type="password" autocomplete="off" autocapitalize="off" spellcheck="false" [value]="settings.keys()[k.id]" (change)="setKey(k.id, $event)" />
+              </label>
+            }
+            <p class="note">Die Schlüssel werden nur auf diesem Gerät gespeichert. OpenStreetMap braucht keinen Schlüssel.</p>
+          </details>
           <div class="chips" role="group" aria-label="Unterkunftsarten">
             @for (g of groups; track g.id) {
               <button type="button" [class.on]="active().has(g.id)" [attr.aria-pressed]="active().has(g.id)" (click)="toggleGroup(g.id)">
@@ -73,7 +99,11 @@ const COMPARE: Record<SortKey, (a: Result, b: Result) => number> = {
                 </select>
               </label>
             </div>
-            <p class="note">Die Daten stammen aus OpenStreetMap. Preise sind dort nur selten hinterlegt, ebenso wie Adressen und Kontaktdaten.</p>
+            <ul class="providers" aria-label="Status der Quellen">
+              @for (o of outcomes(); track o.id) {
+                <li [class]="o.status"><b>{{ o.label }}</b> {{ statusText(o) }}</li>
+              }
+            </ul>
             <ul #list>
               @for (l of shown(); track l.id) {
                 <li [attr.data-id]="l.id" [class.sel]="selected() === l.id">
@@ -88,6 +118,7 @@ const COMPARE: Record<SortKey, (a: Result, b: Result) => number> = {
                         <span>{{ dist(l.distSearch) }} vom Suchpunkt</span>
                       </span>
                       <span class="addr">{{ l.address ?? coords(l) }}</span>
+                      <span class="src">Quellen: {{ l.sources.join(', ') }}@if (l.rating !== null) {; Bewertung {{ l.rating }}}</span>
                     </span>
                   </button>
                   @if (l.website || l.phone) {
@@ -133,6 +164,17 @@ const COMPARE: Record<SortKey, (a: Result, b: Result) => number> = {
     .head label { display: grid; gap: 2px; font-size: .9rem; color: var(--mute); }
     select { font: inherit; min-height: 44px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 9px; background: var(--panel); color: var(--ink); }
     .note { margin: 0; padding: 0 12px 8px; color: var(--mute); font-size: .9rem; }
+    .controls .note { padding: 6px 0 0; }
+    .params { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 10px; }
+    .params label, .keys label { display: grid; gap: 2px; font-size: .9rem; color: var(--mute); }
+    .params input, .keys input { font: inherit; min-height: 44px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 9px; background: var(--panel); color: var(--ink); min-width: 0; }
+    .keys summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+    .keys[open] { display: grid; gap: 10px; }
+    .providers { margin: 0; padding: 0 12px 8px; display: grid; gap: 2px; font-size: .9rem; color: var(--mute); }
+    .providers li { background: none; border: 0; }
+    .providers .error { color: var(--danger); }
+    .providers b { color: var(--ink); }
+    .src { color: var(--mute); font-size: .85rem; }
     ul { list-style: none; margin: 0; padding: 0; }
     li { background: var(--panel); border-bottom: 1px solid var(--line); }
     li.sel { background: #e3f1f3; box-shadow: inset 4px 0 0 var(--accent); }
@@ -151,7 +193,19 @@ const COMPARE: Record<SortKey, (a: Result, b: Result) => number> = {
 })
 export class StayView implements OnDestroy {
   protected readonly store = inject(RouteStore);
+  protected readonly settings = inject(Settings);
   protected readonly groups = GROUPS;
+  protected readonly minDate = tomorrow();
+  protected readonly nightOptions = Array.from({ length: 14 }, (_, i) => i + 1);
+  protected readonly adultOptions = [1, 2, 3, 4, 5, 6];
+  protected readonly keyFields: { id: keyof Keys; label: string }[] = [
+    { id: 'searchapi', label: 'SearchAPI.io' },
+    { id: 'serpapi', label: 'SerpApi' },
+    { id: 'stayapi', label: 'StayAPI' },
+    { id: 'xotelo', label: 'Xotelo (RapidAPI-Schlüssel)' },
+  ];
+  protected readonly keyCount = computed(() => Object.values(this.settings.keys()).filter((k) => k.trim()).length);
+  protected readonly outcomes = signal<ProviderOutcome[]>([]);
   private readonly host = viewChild.required<ElementRef<HTMLDivElement>>('host');
   private readonly list = viewChild<ElementRef<HTMLUListElement>>('list');
 
@@ -298,6 +352,30 @@ export class StayView implements OnDestroy {
     this.radius.set(+(ev.target as HTMLInputElement).value);
   }
 
+  protected onDate(ev: Event) {
+    const v = (ev.target as HTMLInputElement).value;
+    if (v >= this.minDate) this.settings.checkIn.set(v);
+  }
+
+  protected onNights(ev: Event) {
+    this.settings.nights.set(+(ev.target as HTMLSelectElement).value);
+  }
+
+  protected onAdults(ev: Event) {
+    this.settings.adults.set(+(ev.target as HTMLSelectElement).value);
+  }
+
+  protected setKey(id: keyof Keys, ev: Event) {
+    const v = (ev.target as HTMLInputElement).value.trim();
+    this.settings.keys.update((k) => ({ ...k, [id]: v }));
+  }
+
+  protected statusText(o: ProviderOutcome): string {
+    if (o.status === 'ok') return `${o.count} Treffer${o.message ? ` (${o.message})` : ''}`;
+    if (o.status === 'skipped') return o.message ?? 'übersprungen';
+    return `Fehler: ${o.message}`;
+  }
+
   protected onSort(ev: Event) {
     this.sortKey.set((ev.target as HTMLSelectElement).value as SortKey);
   }
@@ -330,14 +408,36 @@ export class StayView implements OnDestroy {
     this.error.set(null);
     this.selected.set(null);
     try {
-      const raw = await searchLodging(p.lat, p.lon, this.radius() * 1000);
+      const st = this.settings;
+      let placeP: Promise<string | null> | undefined;
+      const outcomes = await runAll({
+        lat: p.lat,
+        lon: p.lon,
+        radiusKm: this.radius(),
+        checkIn: st.checkIn(),
+        checkOut: addDays(st.checkIn(), st.nights()),
+        nights: st.nights(),
+        adults: st.adults(),
+        keys: st.keys(),
+        place: () => (placeP ??= reversePlace(p.lat, p.lon).catch(() => null)),
+      });
+      this.outcomes.set(outcomes);
+
+      const active = outcomes.filter((o) => o.status !== 'skipped');
+      if (active.length && active.every((o) => o.status === 'error')) {
+        throw new Error(active.map((o) => `${o.label}: ${o.message}`).join('; '));
+      }
+
       const pts = r.route.points;
+      const reach = this.radius() * 1000 * 1.02;
       this.results.set(
-        raw.map((l) => ({
-          ...l,
-          distSearch: haversineM(p.lat, p.lon, l.lat, l.lon),
-          distRoute: distanceToRoute(pts, l.lat, l.lon),
-        })),
+        mergeLodgings(outcomes.flatMap((o) => o.items))
+          .map((l) => ({
+            ...l,
+            distSearch: haversineM(p.lat, p.lon, l.lat, l.lon),
+            distRoute: distanceToRoute(pts, l.lat, l.lon),
+          }))
+          .filter((l) => l.distSearch <= reach),
       );
       this.searched.set(true);
       setTimeout(() => document.querySelector('app-stay-view .results')?.scrollIntoView({ block: 'start' }), 60);
