@@ -19,14 +19,16 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    // Feste Signatur für Debug-Builds: GitHub erzeugt sonst bei jedem Lauf einen neuen Schlüssel,
-    // und Android lehnt dann Updates über eine installierte Version ab.
-    signingConfigs {
-        debug {
-            storeFile file('radreise-debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
+    // Feste Signatur aus Umgebungsvariablen (in CI aus GitHub-Secrets). Ohne sie signiert Gradle mit dem
+    // automatisch erzeugten Debug-Schlüssel; solche APKs lassen sich nicht über eine andere Version installieren.
+    if (System.getenv("KEYSTORE_FILE")) {
+        signingConfigs {
+            debug {
+                storeFile file(System.getenv("KEYSTORE_FILE"))
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
         }
     }
     buildTypes {

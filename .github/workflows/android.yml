@@ -7,6 +7,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Secrets dürfen im Repository oder in dieser Environment liegen (Settings, Environments)
+    environment: android-signing
     steps:
       - uses: actions/checkout@v4
 
@@ -27,8 +29,23 @@ jobs:
       - run: npm test -- --watch=false
       - run: npm run sync
 
+      - name: Signaturschlüssel einrichten
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/radreise.keystore"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/radreise.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Kein Signaturschlüssel hinterlegt. Die APK ist mit einem Zufallsschlüssel signiert und lässt sich nicht als Update installieren."
+          fi
+
       - name: Debug-APK bauen
         working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
